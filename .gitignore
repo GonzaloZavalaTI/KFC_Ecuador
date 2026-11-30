@@ -1,0 +1,15 @@
+# Dependencias
+node_modules/
+
+# Variables de entorno y credenciales (Azure / AWS / Local)
+.env
+.env.*
+!.env.example
+
+# Archivos de compilación
+dist/
+build/
+
+# Sistema operativo y editor
+.DS_Store
+Thumbs.db
