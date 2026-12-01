@@ -13,3 +13,6 @@ build/
 # Sistema operativo y editor
 .DS_Store
 Thumbs.db
+
+# Archivos con credenciales
+ConexionServers.sql
