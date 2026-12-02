@@ -2,13 +2,19 @@ import { useState } from "react";
 import { ShoppingCart, Plus, RotateCcw, SlidersHorizontal } from "lucide-react";
 
 const CATEGORY_EMOJI = {
-  1: "🍗",
-  2: "🪣",
-  3: "🍔",
-  4: "🍟",
-  5: "🥤",
-  6: "🍦",
-  7: "🍚",
+  1: "🦸", // Menú Doom
+  2: "🔥", // Alitas Todos los Días
+  3: "🪣", // Festines y Presas Solas
+  4: "🤝", // Para Compartir 2 o 3 Personas
+  5: "📦", // Boxes
+  6: "🍗", // Combos
+  7: "🍔", // Hamburguesas y Twisters
+  8: "🍟", // Alitas, Popcorn y Strips
+  9: "⚡", // Wow Boxes
+  10: "🧸", // Chicky Lunch
+  11: "🍨", // Postres y Helados
+  12: "🥤", // Complementos y Bebidas
+  13: "🚀", // Ponte Pilas
 };
 
 function ProductImage({ src, alt, categoryId }) {
@@ -28,6 +34,27 @@ function ProductImage({ src, alt, categoryId }) {
       alt={alt}
       onError={() => setFailed(true)}
       className="w-full h-36 object-contain rounded-2xl bg-neutral-50 p-2"
+    />
+  );
+}
+
+function CategoryImage({ src, alt, categoryId }) {
+  const [failed, setFailed] = useState(false);
+
+  if (!src || failed) {
+    return (
+      <span className="text-2xl shrink-0">
+        {CATEGORY_EMOJI[categoryId] || "🍗"}
+      </span>
+    );
+  }
+
+  return (
+    <img
+      src={src}
+      alt={alt}
+      onError={() => setFailed(true)}
+      className="w-12 h-12 rounded-xl object-cover shrink-0 bg-white shadow-xs"
     />
   );
 }
@@ -88,22 +115,24 @@ export default function MenuScreen({
       {/* Cuerpo principal: barra lateral + grid */}
       <div className="flex-1 flex overflow-hidden">
         {/* Sidebar categorías */}
-        <aside className="w-32 sm:w-52 bg-white border-r border-neutral-200 overflow-y-auto p-3 flex flex-col gap-2 shrink-0">
+        <aside className="w-32 sm:w-56 bg-white border-r border-neutral-200 overflow-y-auto p-3 flex flex-col gap-2 shrink-0">
           {categorias.map((cat) => {
             const selected = cat.id_categoria === activeCat;
             return (
               <button
                 key={cat.id_categoria}
                 onClick={() => setActiveCat(cat.id_categoria)}
-                className={`w-full text-left px-3 py-4 rounded-2xl font-bold text-xs sm:text-sm transition-all flex flex-col sm:flex-row items-center gap-2 ${
+                className={`w-full text-left px-3 py-2.5 rounded-2xl font-bold text-xs sm:text-sm transition-all flex flex-col sm:flex-row items-center gap-2.5 ${
                   selected
                     ? "bg-[#E4002B] text-white shadow-md scale-[1.02]"
                     : "bg-neutral-50 text-neutral-700 hover:bg-neutral-100"
                 }`}
               >
-                <span className="text-xl">
-                  {CATEGORY_EMOJI[cat.id_categoria] || "🍗"}
-                </span>
+                <CategoryImage
+                  src={cat.icono_url}
+                  alt={cat.nombre_categoria}
+                  categoryId={cat.id_categoria}
+                />
                 <span className="leading-tight text-center sm:text-left">
                   {cat.nombre_categoria}
                 </span>
