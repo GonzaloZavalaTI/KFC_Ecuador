@@ -67,7 +67,31 @@ router.get("/:identificacion", async (req, res) => {
         });
       }
     }
-
+    // Si no está en la BD local y este nodo NO es el Hub, consultar al Hub (SIERRA :3001)
+    if (process.env.IS_HUB !== "true") {
+      try {
+        const hubUrl = process.env.HUB_API_URL || "http://localhost:3001/api";
+        const hubRes = await fetch(
+          `${hubUrl}/clientes/${encodeURIComponent(identificacion)}`,
+        );
+        if (hubRes.ok) {
+          const hubData = await hubRes.json();
+          if (hubData.encontrado) {
+            return res.json({
+              encontrado: true,
+              origen: hubData.origen,
+              requiere_registro_local: true,
+              cliente: hubData.cliente,
+            });
+          }
+        }
+      } catch (hubErr) {
+        console.warn(
+          `[${process.env.REGION}] No se pudo consultar al Hub:`,
+          hubErr.message,
+        );
+      }
+    }
     res
       .status(404)
       .json({ encontrado: false, mensaje: "Cliente no registrado" });
