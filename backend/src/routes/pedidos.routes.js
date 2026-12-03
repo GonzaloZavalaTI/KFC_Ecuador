@@ -17,7 +17,7 @@ function generarClaveAcceso(estab, ptoEmi, secuencial9) {
   const dd = String(hoy.getDate()).padStart(2, "0");
   const mm = String(hoy.getMonth() + 1).padStart(2, "0");
   const yyyy = hoy.getFullYear();
-  const rucKfc = "1790016919001";
+  const rucKfc = "1791415132001";
   const codNumerico = String(Math.floor(10000000 + Math.random() * 90000000));
   const digitoVerificador = String(Math.floor(Math.random() * 10));
   return `${dd}${mm}${yyyy}01${rucKfc}2${estab}${ptoEmi}${secuencial9}${codNumerico}1${digitoVerificador}`;
@@ -84,13 +84,14 @@ router.post("/", async (req, res) => {
   try {
     await transaction.begin();
 
-    // 1. Obtener datos SRI del kiosco actual
+    // 1. Obtener datos completos del kiosco actual
     const kioskoRes = await new sql.Request(transaction).input(
       "id_kiosko",
       sql.NVarChar(20),
       process.env.KIOSKO_ID,
     ).query(`
-        SELECT id_kiosko, local_kfc, ciudad, codigo_establecimiento, punto_emision
+        SELECT id_kiosko, region, ciudad, local_kfc, direccion_local,
+               codigo_establecimiento, punto_emision
         FROM dbo.kiosko
         WHERE id_kiosko = @id_kiosko
       `);
@@ -102,21 +103,67 @@ router.post("/", async (req, res) => {
     }
     const kiosko = kioskoRes.recordset[0];
 
-    // 2. Verificar si la forma de pago requiere pago en caja
-    const pagoRes = await new sql.Request(transaction)
-      .input("id_forma_pago", sql.Int, id_forma_pago)
-      .query(
-        "SELECT requiere_caja FROM dbo.forma_pago WHERE id_forma_pago = @id_forma_pago",
-      );
+    // 2. Obtener datos de la forma de pago
+    const pagoRes = await new sql.Request(transaction).input(
+      "id_forma_pago",
+      sql.Int,
+      id_forma_pago,
+    ).query(`
+        SELECT id_forma_pago, nombre_metodo, requiere_caja
+        FROM dbo.forma_pago
+        WHERE id_forma_pago = @id_forma_pago
+      `);
 
     if (pagoRes.recordset.length === 0) {
       throw new Error(`Forma de pago ${id_forma_pago} no válida`);
     }
-    const estadoInicial = pagoRes.recordset[0].requiere_caja
+    const formaPago = {
+      id_forma_pago: pagoRes.recordset[0].id_forma_pago,
+      nombre_metodo: pagoRes.recordset[0].nombre_metodo,
+      requiere_caja: Boolean(pagoRes.recordset[0].requiere_caja),
+    };
+    const estadoInicial = formaPago.requiere_caja
       ? "Pendiente Pago"
       : "En Preparación";
 
-    // 3. Calcular secuencial, número de orden regional y número de factura SRI
+    // 3. Obtener datos completos del cliente para la Factura Electrónica SRI
+    const clienteRes = await new sql.Request(transaction).input(
+      "id_cliente",
+      sql.Int,
+      id_cliente,
+    ).query(`
+        SELECT id_cliente, tipo_identificacion, identificacion,
+               nombre, telefono, direccion, correo
+        FROM dbo.cliente
+        WHERE id_cliente = @id_cliente
+      `);
+
+    if (clienteRes.recordset.length === 0) {
+      throw new Error(`Cliente ${id_cliente} no encontrado en dbo.cliente`);
+    }
+    const cliente = clienteRes.recordset[0];
+
+    // 4. Consultar nombres reales de productos involucrados
+    const idsUnicos = [
+      ...new Set(items.map((i) => parseInt(i.id_producto, 10))),
+    ];
+    const prodRequest = new sql.Request(transaction);
+    const placeholders = idsUnicos.map((id, idx) => {
+      if (Number.isNaN(id))
+        throw new Error("id_producto inválido en los ítems del pedido");
+      prodRequest.input(`p${idx}`, sql.Int, id);
+      return `@p${idx}`;
+    });
+    const prodRes = await prodRequest.query(`
+      SELECT id_producto, nombre_producto
+      FROM dbo.producto
+      WHERE id_producto IN (${placeholders.join(", ")})
+    `);
+    const nombresMap = new Map(
+      prodRes.recordset.map((p) => [p.id_producto, p.nombre_producto]),
+    );
+
+    // 5. Calcular secuencial, número de orden regional y número de factura SRI
     const seqRes = await new sql.Request(transaction).query(
       "SELECT ISNULL(MAX(id_factura), 0) + 1 AS siguiente FROM dbo.cabecera_factura",
     );
@@ -130,9 +177,10 @@ router.post("/", async (req, res) => {
       secuencial9,
     );
 
-    // 4. Calcular totales en servidor (IVA 15% Ecuador)
+    // 6. Calcular totales en servidor (IVA 15% Ecuador)
     let subtotal = 0;
     const itemsProcesados = items.map((item) => {
+      const idProducto = parseInt(item.id_producto, 10);
       const cantidad = parseInt(item.cantidad, 10);
       const precioUnitario = Number(item.precio_unitario);
       if (cantidad <= 0 || Number.isNaN(precioUnitario) || precioUnitario < 0) {
@@ -143,7 +191,9 @@ router.post("/", async (req, res) => {
       const totalLinea = Number((cantidad * precioUnitario).toFixed(2));
       subtotal += totalLinea;
       return {
-        id_producto: item.id_producto,
+        id_producto: idProducto,
+        nombre_producto:
+          nombresMap.get(idProducto) || `Producto #${idProducto}`,
         cantidad,
         precio_unitario: precioUnitario,
         total_linea: totalLinea,
@@ -155,7 +205,7 @@ router.post("/", async (req, res) => {
     const iva = Number((subtotal * (IVA_PORCENTAJE / 100)).toFixed(2));
     const total = Number((subtotal + iva).toFixed(2));
 
-    // 5. Insertar cabecera_factura
+    // 7. Insertar cabecera_factura
     const cabRes = await new sql.Request(transaction)
       .input("numero_orden", sql.NVarChar(15), numeroOrden)
       .input("numero_factura", sql.NVarChar(20), numeroFactura)
@@ -186,7 +236,7 @@ router.post("/", async (req, res) => {
     const idFactura = cabRes.recordset[0].id_factura;
     const fechaHora = cabRes.recordset[0].fecha_hora;
 
-    // 6. Insertar cada línea en detalle_factura
+    // 8. Insertar cada línea en detalle_factura
     for (const item of itemsProcesados) {
       await new sql.Request(transaction)
         .input("id_factura", sql.Int, idFactura)
@@ -226,6 +276,9 @@ router.post("/", async (req, res) => {
         porcentaje_iva: IVA_PORCENTAJE,
         iva,
         total,
+        kiosko,
+        cliente,
+        forma_pago: formaPago,
         items: itemsProcesados,
       },
     });
