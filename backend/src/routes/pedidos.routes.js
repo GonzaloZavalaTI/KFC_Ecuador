@@ -51,13 +51,7 @@ router.get("/", async (req, res) => {
 
 // POST /api/pedidos -> Crear cabecera_factura + detalle_factura en transacción
 router.post("/", async (req, res) => {
-  const {
-    id_cliente,
-    id_forma_pago,
-    tipo_consumo,
-    id_empleado = null,
-    items,
-  } = req.body;
+  const { id_cliente, id_forma_pago, tipo_consumo, items } = req.body;
 
   if (
     !id_cliente ||
@@ -213,7 +207,6 @@ router.post("/", async (req, res) => {
       .input("id_kiosko", sql.NVarChar(20), kiosko.id_kiosko)
       .input("id_cliente", sql.Int, id_cliente)
       .input("id_forma_pago", sql.Int, id_forma_pago)
-      .input("id_empleado", sql.Int, id_empleado)
       .input("tipo_consumo", sql.NVarChar(30), tipo_consumo)
       .input("subtotal", sql.Decimal(10, 2), subtotal)
       .input("porcentaje_iva", sql.Decimal(5, 2), IVA_PORCENTAJE)
@@ -222,13 +215,13 @@ router.post("/", async (req, res) => {
       .input("estado_orden", sql.NVarChar(30), estadoInicial).query(`
         INSERT INTO dbo.cabecera_factura (
           numero_orden, numero_factura, clave_acceso, id_kiosko, id_cliente,
-          id_forma_pago, id_empleado, tipo_consumo, subtotal, porcentaje_iva,
+          id_forma_pago, tipo_consumo, subtotal, porcentaje_iva,
           iva, total, estado_orden
         )
         OUTPUT INSERTED.id_factura, INSERTED.fecha_hora
         VALUES (
           @numero_orden, @numero_factura, @clave_acceso, @id_kiosko, @id_cliente,
-          @id_forma_pago, @id_empleado, @tipo_consumo, @subtotal, @porcentaje_iva,
+          @id_forma_pago, @tipo_consumo, @subtotal, @porcentaje_iva,
           @iva, @total, @estado_orden
         )
       `);
