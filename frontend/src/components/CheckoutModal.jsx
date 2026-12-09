@@ -18,6 +18,29 @@ const PAYMENT_ICON = {
   4: Smartphone,
 };
 
+function validarCedulaEcuador(cedula) {
+  if (!/^\d{10}$/.test(cedula)) return false;
+
+  const provincia = parseInt(cedula.substring(0, 2), 10);
+  if ((provincia < 1 || provincia > 24) && provincia !== 30) return false;
+
+  const tercerDigito = parseInt(cedula[2], 10);
+  if (tercerDigito >= 6) return false;
+
+  let suma = 0;
+  for (let i = 0; i < 9; i++) {
+    let valor = parseInt(cedula[i], 10);
+    if (i % 2 === 0) {
+      valor *= 2;
+      if (valor >= 10) valor -= 9;
+    }
+    suma += valor;
+  }
+
+  const verificadorEsperado = (10 - (suma % 10)) % 10;
+  return verificadorEsperado === parseInt(cedula[9], 10);
+}
+
 export default function CheckoutModal({
   region,
   tipoConsumo,
@@ -55,12 +78,23 @@ export default function CheckoutModal({
   const total = Number((subtotal + iva).toFixed(2));
 
   const handleBuscarCliente = async () => {
-    if (!identificacion.trim()) return;
+    const idLimpio = identificacion.trim();
+    if (!idLimpio) return;
+
+    if (tipoId === "Cedula" && !validarCedulaEcuador(idLimpio)) {
+      setError("La cédula ecuatoriana ingresada no es válida");
+      setMensajeBusqueda("");
+      setClienteEncontrado(null);
+      setOrigenCliente(null);
+      setRequiereRegistroLocal(false);
+      return;
+    }
+
     setBuscando(true);
     setError("");
     setMensajeBusqueda("");
     try {
-      const res = await kfcApi.buscarCliente(identificacion);
+      const res = await kfcApi.buscarCliente(idLimpio);
       if (res.encontrado) {
         const c = res.cliente;
         setClienteEncontrado(c);
@@ -103,10 +137,15 @@ export default function CheckoutModal({
           idClienteFinal = cfRes.cliente.id_cliente;
         }
       } else {
-        if (!identificacion.trim() || !nombre.trim()) {
+        const idLimpio = identificacion.trim();
+        if (!idLimpio || !nombre.trim()) {
           throw new Error(
             "Ingresa al menos la identificación y el nombre para la factura.",
           );
+        }
+
+        if (tipoId === "Cedula" && !validarCedulaEcuador(idLimpio)) {
+          throw new Error("La cédula ecuatoriana ingresada no es válida");
         }
 
         if (clienteEncontrado?.id_cliente && !requiereRegistroLocal) {
@@ -114,7 +153,7 @@ export default function CheckoutModal({
         } else {
           const regRes = await kfcApi.registrarCliente({
             tipo_identificacion: tipoId,
-            identificacion: identificacion.trim(),
+            identificacion: idLimpio,
             nombre: nombre.trim(),
             telefono: telefono.trim() || null,
             direccion: direccion.trim() || null,
@@ -172,7 +211,10 @@ export default function CheckoutModal({
             <div className="grid grid-cols-2 gap-3 mb-4">
               <button
                 type="button"
-                onClick={() => setModoFactura("CF")}
+                onClick={() => {
+                  setModoFactura("CF");
+                  setError("");
+                }}
                 className={`py-3.5 px-4 rounded-2xl font-bold border-2 transition ${
                   modoFactura === "CF"
                     ? "border-[#E4002B] bg-red-50 text-[#E4002B]"
@@ -183,7 +225,10 @@ export default function CheckoutModal({
               </button>
               <button
                 type="button"
-                onClick={() => setModoFactura("DATOS")}
+                onClick={() => {
+                  setModoFactura("DATOS");
+                  setError("");
+                }}
                 className={`py-3.5 px-4 rounded-2xl font-bold border-2 transition ${
                   modoFactura === "DATOS"
                     ? "border-[#E4002B] bg-red-50 text-[#E4002B]"
@@ -199,7 +244,10 @@ export default function CheckoutModal({
                 <div className="flex flex-col sm:flex-row gap-2">
                   <select
                     value={tipoId}
-                    onChange={(e) => setTipoId(e.target.value)}
+                    onChange={(e) => {
+                      setTipoId(e.target.value);
+                      setError("");
+                    }}
                     className="bg-white border border-neutral-300 rounded-xl px-3 py-2.5 text-sm font-bold"
                   >
                     <option value="Cedula">Cédula</option>
@@ -208,9 +256,15 @@ export default function CheckoutModal({
                   </select>
                   <input
                     type="text"
-                    placeholder="Ej: 1712345678"
+                    placeholder="Ej: 1710034065"
                     value={identificacion}
-                    onChange={(e) => setIdentificacion(e.target.value)}
+                    onChange={(e) => {
+                      setIdentificacion(e.target.value);
+                      setError("");
+                      setMensajeBusqueda("");
+                      setClienteEncontrado(null);
+                      setOrigenCliente(null);
+                    }}
                     className="flex-1 bg-white border border-neutral-300 rounded-xl px-3.5 py-2.5 text-sm font-medium"
                   />
                   <button

@@ -4,6 +4,30 @@ const { sql, getPool } = require("../config/db");
 
 const TIPOS_VALIDOS = ["Consumidor Final", "Cedula", "RUC", "Pasaporte"];
 
+// Valida cédula ecuatoriana (10 dígitos, provincia 01-24 o 30, 3er dígito 0-5, Módulo 10)
+function validarCedulaEcuador(cedula) {
+  if (!/^\d{10}$/.test(cedula)) return false;
+
+  const provincia = parseInt(cedula.substring(0, 2), 10);
+  if ((provincia < 1 || provincia > 24) && provincia !== 30) return false;
+
+  const tercerDigito = parseInt(cedula[2], 10);
+  if (tercerDigito >= 6) return false;
+
+  let suma = 0;
+  for (let i = 0; i < 9; i++) {
+    let valor = parseInt(cedula[i], 10);
+    if (i % 2 === 0) {
+      valor *= 2;
+      if (valor >= 10) valor -= 9;
+    }
+    suma += valor;
+  }
+
+  const verificadorEsperado = (10 - (suma % 10)) % 10;
+  return verificadorEsperado === parseInt(cedula[9], 10);
+}
+
 // GET /api/clientes/:identificacion -> Buscar por Cédula, RUC o Pasaporte
 router.get("/:identificacion", async (req, res) => {
   try {
@@ -125,6 +149,14 @@ router.post("/", async (req, res) => {
     if (!TIPOS_VALIDOS.includes(tipo_identificacion)) {
       return res.status(400).json({
         error: `tipo_identificacion debe ser uno de: ${TIPOS_VALIDOS.join(", ")}`,
+      });
+    }
+
+    const idLimpio = identificacion.trim();
+
+    if (tipo_identificacion === "Cedula" && !validarCedulaEcuador(idLimpio)) {
+      return res.status(400).json({
+        error: "La cédula ecuatoriana ingresada no es válida",
       });
     }
 
